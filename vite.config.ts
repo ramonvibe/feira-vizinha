@@ -26,5 +26,10 @@ export default defineConfig({
       workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,woff2}'] },
     }),
   ],
+  // túnel: o celular só enxerga este servidor, então ele repassa as chamadas da API para a Supabase local
+  server: {
+    allowedHosts: ['.trycloudflare.com'],
+    proxy: Object.fromEntries(['/auth', '/rest', '/storage', '/realtime'].map((p) => [p, { target: 'http://127.0.0.1:54321', ws: p === '/realtime' }])),
+  },
   test: { include: ['tests/**/*.test.ts', 'src/**/*.test.ts'], testTimeout: 15000 },
 })
