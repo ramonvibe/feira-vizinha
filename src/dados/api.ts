@@ -283,7 +283,7 @@ export async function criarPedido(d: NovoPedido): Promise<Pedido> {
       if (!p) throw new ErroApp('Um dos produtos saiu da loja. Volte e escolha de novo.', 'produto')
       if (!Number.isInteger(i.quantidade) || i.quantidade < 1) throw new ErroApp('Quantidade inválida.', 'quantidade')
       if (p.quantidade === 0) throw new ErroApp(`"${p.nome}" acabou de esgotar. Tire ele do pedido para continuar.`, 'esgotado')
-      if (i.quantidade > p.quantidade) throw new ErroApp(`Só restam ${p.quantidade} de "${p.nome}". Ajuste a quantidade.`, 'esgotado')
+      if (i.quantidade > p.quantidade) throw new ErroApp(`${p.quantidade === 1 ? 'Só resta 1' : `Só restam ${p.quantidade}`} de "${p.nome}". Ajuste a quantidade.`, 'esgotado')
       return { produto_id: p.id, nome: p.nome, preco: p.preco, quantidade: i.quantidade }
     })
     const pedido: Pedido = {

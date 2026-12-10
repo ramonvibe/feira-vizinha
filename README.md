@@ -4,13 +4,18 @@ Marketplace local inspirado nas feiras das vilas medievais. Conecta pequenos pro
 
 - **Cliente:** escolhe o bairro ou usa o GPS, busca por categoria ou palavra, vê os vendedores do mais perto ao mais longe (raio de 1, 2 ou 5 km), abre "Conheça quem faz", monta o pedido e acompanha o status em "Meus pedidos".
 - **Vendedor:** cadastra a loja e os produtos (com foto), recebe pedidos e muda o status: recebido → aceito → pronto → entregue, ou recusado. O estoque baixa sozinho quando ele aceita.
-- **Fora do escopo:** pagamento, entrega, chat, avaliações e favoritos. O contato é feito pelo botão "Falar no WhatsApp".
+- **Versão 1.1:** avaliações dos clientes ("reputação da vila"), favoritos, avisos e resumo de vendas da semana para o vendedor.
+- **Fora do escopo:** pagamento, entrega e chat. O contato é feito pelo botão "Falar no WhatsApp".
 
 **Stack:** React, Vite, TypeScript, Tailwind v4 e PWA, com Supabase (Auth, Postgres, Storage e RLS). Testes com Vitest e Playwright.
 
 ## Rodar o modo demonstração (sem Docker, sem banco)
 
+Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
+
 ```bash
+git clone https://github.com/ramonvibe/feira-vizinha.git
+cd feira-vizinha
 npm install
 npm run dev          # http://localhost:5173
 ```
@@ -68,10 +73,11 @@ Para ver as distâncias do seed, escolha o bairro **Vila Nova**: os vendedores f
 ## Testes
 
 ```bash
-npm test          # Vitest: unitários e testes do banco (precisam do db:start + db:reset)
-npm run test:e2e  # Playwright: fluxos completos, rede 3G simulada e acessibilidade (axe)
+npm test          # Vitest: regras do modo demonstração (CT01–CT07, BUG-001, privacidade, segurança) e formatação
+npm run test:e2e  # Playwright: fluxo cliente ↔ vendedora e acessibilidade (axe)
 ```
 
+Os testes contra o Supabase local ficam em `tests/supabase/` (precisam do `db:start` + `db:reset`).
 Os resultados estão em [TESTES.md](TESTES.md) e os defeitos encontrados em [BUGS.md](BUGS.md).
 
 ## Deploy gratuito
