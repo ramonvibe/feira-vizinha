@@ -15,7 +15,15 @@ export function Topo() {
   const { perfil } = useSessao()
   const naoLidas = useAoVivo(() => (perfil ? contarNaoLidas() : 0))
   const [nivel, setNivel] = useState(lerNivel)
-  useEffect(() => aplicarNivel(nivel), [nivel])
+  useEffect(() => {
+    if (lerNivel() !== nivel) aplicarNivel(nivel)
+  }, [nivel])
+  // Outra tela (Conta) pode mudar o tamanho da letra: acompanha.
+  useEffect(() => {
+    const ouvir = (e: Event) => setNivel((e as CustomEvent<number>).detail)
+    window.addEventListener('fv:escala', ouvir)
+    return () => window.removeEventListener('fv:escala', ouvir)
+  }, [])
 
   return (
     <header className="vidro sticky top-0 z-30">
@@ -24,7 +32,7 @@ export function Topo() {
           <Logo tamanho={34} />
           <NomeMarca className="text-[1.15rem]" />
         </Link>
-        <button type="button" className="btn btn-fantasma btn-icone" aria-label={`Letra maior (nível ${nivel + 1} de ${ESCALAS.length})`} onClick={() => setNivel((n) => (n + 1) % ESCALAS.length)}>
+        <button type="button" className="btn btn-fantasma btn-icone" aria-label={`Letra maior (nível ${nivel + 1} de ${ESCALAS.length})`} onClick={() => aplicarNivel((nivel + 1) % ESCALAS.length)}>
           <IconeLetra tamanho={22} />
         </button>
         {perfil ? (
@@ -76,7 +84,7 @@ export function BarraAbas() {
             <Aba para="/painel" fim rotulo="Hoje" icone={<IconeGrafico tamanho={t} />} />
             <Aba para="/painel/pedidos" rotulo="Pedidos" icone={<IconeRecibo tamanho={t} />} selo={contagem} />
             <Aba para="/painel/estoque" rotulo="Estoque" icone={<IconeCaixa tamanho={t} />} />
-            <Aba para="/loja" rotulo="Minha loja" icone={<IconeLoja tamanho={t} />} />
+            <Aba para="/loja" rotulo="Loja" icone={<IconeLoja tamanho={t} />} />
             <Aba para="/conta" rotulo="Conta" icone={<IconeUsuario tamanho={t} />} />
           </>
         ) : (

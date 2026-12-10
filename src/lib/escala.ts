@@ -13,6 +13,7 @@ export function lerNivel(): number {
 
 export function aplicarNivel(nivel: number): void {
   document.documentElement.style.setProperty('--escala-fonte', String(ESCALAS[nivel] ?? 1))
+  window.dispatchEvent(new CustomEvent('fv:escala', { detail: nivel }))
   try {
     localStorage.setItem(CHAVE, String(nivel))
   } catch {

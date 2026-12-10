@@ -148,7 +148,7 @@ export function ProvedorToast({ children }: { children: ReactNode }) {
   return (
     <ContextoToast.Provider value={mostrar}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-40 z-50 flex flex-col items-center gap-2 px-4">
         {lista.map((t) => (
           <div key={t.id} className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-tinta py-3 pr-2 pl-4 text-papel shadow-[0_18px_40px_-14px_rgb(23_32_51/70%)]" style={{ animation: 'sobe-toast 320ms var(--ease-saida) both' }}>
             <span className={t.tipo === 'erro' ? 'text-[#fca5a5]' : t.tipo === 'ok' ? 'text-[#86efac]' : 'text-marca-fg'}>

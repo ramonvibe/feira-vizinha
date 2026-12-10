@@ -1,128 +1,137 @@
-import { expect, test, type Page } from '@playwright/test'
+// Testes de ponta a ponta do modo demonstração (banco simulado no localStorage, sem backend).
+// Cliente e vendedora ficam em DUAS ABAS DO MESMO CONTEXTO do navegador: contextos diferentes não dividem
+// o localStorage, e é ele que faz o papel do banco (o evento "storage" leva o pedido de uma aba para a outra,
+// como os dois celulares da página /apresentacao).
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
-const nomeProduto = `Bolo de pote – chocolate ${Date.now().toString().slice(-5)}`
+const CLIENTE = '/?janela=cliente&como=ana'
+const VENDEDORA = '/painel/pedidos?janela=vendedor&como=marta'
 
-async function entrar(page: Page, email: string) {
-  await page.goto('/entrar')
-  await page.getByLabel('E-mail').fill(email)
-  await page.getByLabel('Senha').fill('feira123')
-  await page.locator('form').getByRole('button', { name: 'Entrar' }).click()
-  await page.waitForURL((u) => !u.pathname.startsWith('/entrar'))
+/** Abre um contexto limpo (banco de exemplo novo) com o movimento reduzido: o axe não lê tela no meio da animação. */
+async function novoContexto(browser: import('@playwright/test').Browser, opcoes: Parameters<typeof browser.newContext>[0] = {}) {
+  return browser.newContext({ reducedMotion: 'reduce', ...opcoes })
 }
 
-async function escolherVilaNova(page: Page, raio = '2 km') {
-  await page.getByLabel('Escolha seu bairro').selectOption({ label: 'Vila Nova' })
-  await page.getByRole('button', { name: raio, exact: true }).click()
+async function escolherVilaNova(page: Page) {
+  await page.getByRole('list', { name: 'Bairros atendidos' }).getByRole('button', { name: /Vila Nova/ }).click()
+  await expect(page.getByRole('heading', { name: /O que tem de bom em Vila Nova/ })).toBeVisible()
 }
 
-test.describe.serial('fluxo completo vendedor ↔ cliente', () => {
-  let vendedor: Page
+test.describe.serial('fluxo cliente ↔ vendedora (RF02 → RF03 → RF04/RF05)', () => {
+  let ctx: BrowserContext
   let cliente: Page
-  const respostasApi: string[] = []
+  let vendedora: Page
+  let numero = ''
 
   test.beforeAll(async ({ browser }) => {
-    vendedor = await (await browser.newContext()).newPage()
-    cliente = await (await browser.newContext()).newPage()
-    // CT07: guarda tudo o que a API devolve para o navegador do cliente
-    cliente.on('response', async (r) => {
-      // bairros fica de fora: é o centro público do bairro, não o endereço de alguém
-      if (r.url().includes('/rest/v1/') && !r.url().includes('/rest/v1/bairros')) respostasApi.push(await r.text().catch(() => ''))
-    })
-    await entrar(vendedor, 'julia@feira.test')
-    await entrar(cliente, 'ana@feira.test')
+    ctx = await novoContexto(browser)
+    cliente = await ctx.newPage()
+    vendedora = await ctx.newPage()
   })
+  test.afterAll(() => ctx.close())
 
-  test('CT01/RF01: vendedora cadastra produto com foto e ele aparece no perfil e na busca', async () => {
-    await vendedor.goto('/produto/novo')
-    await vendedor.locator('input[type="file"]').setInputFiles('tests/bolo.png')
-    await vendedor.getByLabel('Nome do produto').fill(nomeProduto)
-    await vendedor.getByLabel('Preço (R$)').fill('8,00')
-    await vendedor.getByRole('button', { name: 'Doces', exact: true }).click()
-    await vendedor.locator('#quantidade').fill('10')
-    await vendedor.getByTestId('salvar-produto').click()
-    await vendedor.waitForURL('**/painel')
-    await expect(vendedor.getByText(nomeProduto)).toBeVisible()
+  test('CT02/RF02 + CT03/RF03: Ana escolhe Vila Nova, busca, abre a Dona Marta e faz o pedido', async () => {
+    // A vendedora já está com a tela de pedidos aberta: o pedido tem que chegar sem recarregar.
+    await vendedora.goto(VENDEDORA)
+    await expect(vendedora.getByRole('heading', { name: 'Pedidos', exact: true })).toBeVisible()
 
-    await cliente.goto('/')
+    await cliente.goto(CLIENTE)
     await escolherVilaNova(cliente)
-    await cliente.getByTestId('busca').fill(nomeProduto)
-    await expect(cliente.getByTestId('cartao-vendedor')).toHaveCount(1)
-    await cliente.getByTestId('cartao-vendedor').click()
-    const item = cliente.locator('li', { hasText: nomeProduto })
-    await expect(item).toContainText('R$ 8,00')
-    await expect(item).toContainText('10 disponíveis')
-    await expect(item.locator('img')).toHaveAttribute('src', /\/storage\/v1\/object\/public\/fotos\//)
+    await cliente.getByTestId('busca').fill('marmita')
+    const loja = cliente.getByTestId('cartao-vendedor').filter({ hasText: 'Marmitas da Dona Marta' })
+    await expect(loja).toBeVisible()
+    // RNF01: só bairro e distância aproximada no cartão
+    await expect(loja.getByTestId('distancia')).toHaveText(/^~\d+(,5)? km$/)
+    await loja.click()
+
+    await cliente.getByRole('button', { name: 'Adicionar Marmita de frango com legumes à sacola' }).click()
+    await cliente.getByRole('link', { name: /Ver sacola/ }).click()
+    await cliente.getByRole('button', { name: /Fazer pedido · R\$\s?18,00/ }).click()
+    await cliente.waitForURL(/\/pedido\//)
+    await expect(cliente.getByTestId('status-pedido').first()).toHaveText('Recebido')
+    numero = (await cliente.getByText(/#\d{4}/).first().textContent())!.match(/#\d{4}/)![0]
   })
 
-  test('CT03/RF03: pedido de 2 itens fica "Recebido" e aparece no painel', async () => {
-    const item = cliente.locator('li', { hasText: nomeProduto })
-    await item.locator('[data-testid^="btn-mais-"]').click()
-    await item.locator('[data-testid^="btn-mais-"]').click()
-    await expect(cliente.getByTestId('ver-pedido')).toContainText('2 itens')
-    await cliente.getByTestId('ver-pedido').click()
-    await cliente.getByTestId('confirmar-pedido').click()
-    await expect(cliente.getByText('Pagamento e retirada: combine com o vendedor (Pix ou dinheiro)')).toBeVisible()
-    await cliente.goto('/meus-pedidos')
-    await expect(cliente.getByTestId('status-pedido').first()).toHaveText(/Recebido/)
-
-    await vendedor.goto('/painel')
-    const pedido = vendedor.locator('article, li', { hasText: nomeProduto }).filter({ has: vendedor.getByTestId('btn-aceitar') }).first()
-    await expect(pedido.getByTestId('status-pedido')).toHaveText(/Recebido/)
-  })
-
-  test('CT04 + CT05: vendedora aceita (estoque 10 → 8) e marca "Pronto"; cliente vê "Pronto"', async () => {
-    const pedido = vendedor.locator('article, li', { hasText: nomeProduto }).filter({ has: vendedor.getByTestId('btn-aceitar') }).first()
+  test('CT04/RF04 + CT05/RF05: Dona Marta vê o pedido chegar e aceita; Ana vê "Aceito" na hora', async () => {
+    const pedido = vendedora.getByRole('article').filter({ hasText: numero })
+    await expect(pedido).toBeVisible()
+    await expect(pedido).toContainText('Ana Souza')
+    await expect(pedido).toContainText('Marmita de frango com legumes')
     await pedido.getByTestId('btn-aceitar').click()
-    const aceito = vendedor.locator('article, li', { hasText: nomeProduto }).filter({ has: vendedor.getByTestId('btn-proximo') }).first()
-    await expect(aceito.getByTestId('status-pedido')).toHaveText(/Aceito/)
-    await expect(vendedor.locator('li', { hasText: nomeProduto }).locator('[data-testid^="estoque-"]').last()).toContainText('8')
-    await aceito.getByTestId('btn-proximo').click()
-    await expect(aceito.getByTestId('status-pedido')).toHaveText(/Pronto/)
+    await expect(pedido.getByTestId('status-pedido')).toHaveText('Aceito')
 
-    await cliente.reload()
-    await expect(cliente.getByTestId('status-pedido').first()).toHaveText(/Pronto/)
-  })
-
-  test('CT07/RNF01: nenhuma resposta da API vista pelo cliente tem endereço ou lat/lng', async () => {
-    expect(respostasApi.some((c) => c.includes('distancia')), 'a busca foi capturada').toBe(true)
-    expect(respostasApi.some((c) => c.includes('historia')), 'o perfil foi capturado').toBe(true)
-    for (const corpo of respostasApi) {
-      expect(corpo).not.toMatch(/"lat"|"lng"|endereco|Rua Fictícia/)
-    }
+    await expect(cliente.getByTestId('status-pedido').first()).toHaveText('Aceito')
   })
 })
 
-test('CT09/RNF03: busca responde em até 3 s com rede 3G simulada', async ({ page }) => {
-  await page.goto('/')
-  await escolherVilaNova(page, '5 km')
-  await expect(page.getByTestId('cartao-vendedor').first()).toBeVisible()
-  // perfil "Fast 3G" do Lighthouse/DevTools: 562,5 ms de latência, 1,6 Mbps de download
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 562.5, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 })
-  const inicio = Date.now()
-  await page.getByTestId('busca').fill('Horta')
-  await expect(page.getByTestId('cartao-vendedor')).toHaveCount(1)
-  const ms = Date.now() - inicio
-  console.log(`CT09: busca em 3G levou ${ms} ms (inclui 300 ms de espera da digitação)`)
-  expect(ms).toBeLessThan(3000)
+test('apresentação: dois celulares, roteiro acende e cena de pedido chega na vendedora', async ({ browser }) => {
+  const ctx = await novoContexto(browser, { viewport: { width: 1600, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 })
+  const page = await ctx.newPage()
+  await page.goto('/apresentacao')
+  await expect(page.getByRole('heading', { name: 'Feira Vizinha', level: 1 })).toBeVisible()
+  await expect(page.frameLocator('iframe[title^="Celular da cliente Ana"]').getByRole('heading', { name: /Vila Nova/ })).toBeVisible()
+  const painelMarta = page.frameLocator('iframe[title^="Celular da vendedora Dona Marta"]')
+  await expect(painelMarta.getByRole('heading', { name: /Dona Marta/ }).first()).toBeVisible()
+
+  const roteiro = page.getByRole('complementary', { name: 'Roteiro da demonstração' })
+  await expect(roteiro.getByText('0 de 8 feitos')).toBeVisible()
+  await roteiro.getByRole('button', { name: /Chegar pedido de um vizinho/ }).click()
+  await expect(roteiro.getByText('1 de 8 feitos')).toBeVisible()
+  await expect(roteiro.getByRole('log')).toContainText('fez o pedido')
+
+  // recomeçar pede confirmação e zera o roteiro
+  await roteiro.getByRole('button', { name: 'Recomeçar demonstração' }).click()
+  await roteiro.getByRole('button', { name: 'Sim, recomeçar' }).click()
+  await expect(roteiro.getByText('0 de 8 feitos')).toBeVisible()
+  await ctx.close()
 })
 
-test('CT10/RNF04: telas principais sem violação grave de acessibilidade (axe)', async ({ page }) => {
-  const telas: [string, () => Promise<void>][] = [
-    ['entrar', async () => { await page.goto('/entrar') }],
-    ['inicio', async () => { await entrar(page, 'ana@feira.test'); await page.goto('/'); await escolherVilaNova(page, '5 km'); await page.getByTestId('cartao-vendedor').first().waitFor() }],
-    ['perfil', async () => { await page.getByTestId('cartao-vendedor').nth(1).click(); await page.getByText('Conheça quem faz').waitFor() }],
-    ['meus-pedidos', async () => { await page.goto('/meus-pedidos'); await page.waitForLoadState('networkidle') }],
-    ['painel', async () => { await page.evaluate(() => localStorage.clear()); await entrar(page, 'julia@feira.test'); await page.waitForLoadState('networkidle') }],
-    ['produto', async () => { await page.goto('/produto/novo'); await page.getByLabel('Nome do produto').waitFor() }],
-  ]
+test('CT10/RNF04: telas principais sem violação séria ou crítica de acessibilidade (axe)', async ({ browser }) => {
+  const ctx = await novoContexto(browser)
+  const page = await ctx.newPage()
   const graves: string[] = []
-  for (const [nome, abrir] of telas) {
-    await abrir()
-    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+  async function conferir(nome: string, aba: Page = page) {
+    const r = await new AxeBuilder({ page: aba }).withTags(['wcag2a', 'wcag2aa']).analyze()
     for (const v of r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))
-      graves.push(`${nome}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`)
+      graves.push(`${nome}: ${v.id} (${v.nodes.length}) ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`)
   }
+
+  await page.goto('/entrar')
+  await page.getByRole('heading', { level: 1 }).first().waitFor()
+  await conferir('entrar')
+
+  await page.goto(CLIENTE)
+  await escolherVilaNova(page)
+  await page.getByTestId('cartao-vendedor').first().waitFor()
+  await conferir('inicio')
+
+  await page.getByTestId('cartao-vendedor').filter({ hasText: 'Marmitas da Dona Marta' }).click()
+  await page.getByRole('button', { name: /^Adicionar Marmita de frango/ }).waitFor()
+  await conferir('loja')
+
+  await page.getByRole('button', { name: /^Adicionar Marmita de frango/ }).click()
+  await page.getByRole('link', { name: /Ver sacola/ }).click()
+  await page.getByRole('button', { name: /Fazer pedido/ }).waitFor()
+  await conferir('sacola')
+
+  await page.getByRole('button', { name: /Fazer pedido/ }).click()
+  await page.waitForURL(/\/pedido\//)
+  await page.getByTestId('status-pedido').first().waitFor()
+  await conferir('pedido')
+
+  const vend = await ctx.newPage()
+  await vend.goto('/painel?janela=vendedor&como=marta')
+  await vend.getByRole('heading', { name: /Dona Marta/ }).first().waitFor()
+  for (const [nome, rota, espera] of [
+    ['painel', '/painel', /Dona Marta/],
+    ['pedidos', '/painel/pedidos', /^Pedidos$/],
+    ['estoque', '/painel/estoque', /Estoque/],
+  ] as const) {
+    await vend.goto(rota)
+    await vend.getByRole('heading', { name: espera }).first().waitFor()
+    await conferir(nome, vend)
+  }
+  await ctx.close()
   expect(graves).toEqual([])
 })
