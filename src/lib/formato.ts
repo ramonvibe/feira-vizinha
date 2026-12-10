@@ -72,3 +72,26 @@ export function dataHora(iso: string): string {
 export function hora(iso: string): string {
   return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
+
+/** "agora", "há 5 min", "há 2 h", "ontem", "12/11". */
+export function tempoRelativo(iso: string, agora = Date.now()): string {
+  const min = Math.round((agora - Date.parse(iso)) / 60000)
+  if (min < 1) return 'agora'
+  if (min < 60) return `há ${min} min`
+  const h = Math.round(min / 60)
+  const d = new Date(iso)
+  const hoje = new Date(agora)
+  if (d.toDateString() === hoje.toDateString()) return `há ${h} h`
+  const ontem = new Date(agora - 864e5)
+  if (d.toDateString() === ontem.toDateString()) return 'ontem'
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+}
+
+export function saudacao(agora = new Date()): string {
+  const h = agora.getHours()
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
+}
+
+export function plural(n: number, um: string, varios: string): string {
+  return `${n} ${n === 1 ? um : varios}`
+}

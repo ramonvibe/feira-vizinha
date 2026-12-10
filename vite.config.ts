@@ -16,20 +16,16 @@ export default defineConfig({
         short_name: 'Feira Vizinha',
         description: 'Compre de quem faz, perto de você.',
         lang: 'pt-BR',
-        theme_color: '#1F3A5F',
-        background_color: '#F7F1E6',
+        theme_color: '#b04a17',
+        background_color: '#f6f5f2',
         display: 'standalone',
         start_url: '/',
         icons: [{ src: 'icone.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
       // fotos e API ficam fora do cache do service worker (dados mudam a toda hora)
-      workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,woff2}'] },
+      workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,woff2,webp}'] },
     }),
   ],
-  // túnel: o celular só enxerga este servidor, então ele repassa as chamadas da API para a Supabase local
-  server: {
-    allowedHosts: ['.trycloudflare.com'],
-    proxy: Object.fromEntries(['/auth', '/rest', '/storage', '/realtime'].map((p) => [p, { target: 'http://127.0.0.1:54321', ws: p === '/realtime' }])),
-  },
-  test: { include: ['tests/**/*.test.ts', 'src/**/*.test.ts'], testTimeout: 15000 },
+  server: { allowedHosts: ['.trycloudflare.com'] },
+  test: { include: ['tests/**/*.test.ts', 'src/**/*.test.ts'], exclude: ['**/node_modules/**', ...(process.env.COM_SUPABASE ? [] : ['tests/supabase/**'])], testTimeout: 15000 }, // tests/supabase só com a Supabase local: COM_SUPABASE=1 npx vitest run tests/supabase
 })

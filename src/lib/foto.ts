@@ -1,19 +1,8 @@
-import { supabase } from './supabase'
+import imageCompression from 'browser-image-compression'
 
-// Comprime no celular (internet ruim) e sobe em fotos/<uid>/<uuid>.webp. Devolve a URL pública.
-export async function enviarFoto(arquivo: File, uid: string): Promise<string> {
-  // carregado só quando o vendedor envia foto: o cliente não baixa esse código (RNF03)
-  const { default: imageCompression } = await import('browser-image-compression')
-  const comprimida = await imageCompression(arquivo, {
-    maxWidthOrHeight: 800,
-    maxSizeMB: 0.2,
-    fileType: 'image/webp',
-    useWebWorker: true,
-  })
-  const caminho = `${uid}/${crypto.randomUUID()}.webp`
-  const { error } = await supabase.storage
-    .from('fotos')
-    .upload(caminho, comprimida, { contentType: 'image/webp' })
-  if (error) throw error
-  return supabase.storage.from('fotos').getPublicUrl(caminho).data.publicUrl
+// Foto do celular → até 800 px, WebP de até ~150 KB (RNF03: telas leves em internet fraca).
+// No modo demonstração a foto fica guardada no próprio aparelho (data URL); em produção iria para o Storage.
+export async function prepararFoto(arquivo: File): Promise<string> {
+  const leve = await imageCompression(arquivo, { maxWidthOrHeight: 800, maxSizeMB: 0.15, fileType: 'image/webp', useWebWorker: true })
+  return await imageCompression.getDataUrlFromFile(leve)
 }

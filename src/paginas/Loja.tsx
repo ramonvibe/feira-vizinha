@@ -1,204 +1,331 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
-import { useSessao } from '../lib/sessao'
-import { enviarFoto } from '../lib/foto'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ErroApp, listarBairros, mensagemDe, minhaLoja, obterVendedor, salvarLoja } from '../dados/api'
 import { normalizarWhats, semPais } from '../lib/formato'
-import { traduzirErro } from '../lib/erros'
-import { CATEGORIAS, type Bairro, type Categoria, type Vendedor, type VendedorLocal } from '../lib/tipos'
-import { Aviso, Carregando } from '../componentes/Estados'
+import { prepararFoto } from '../lib/foto'
+import { useSessao } from '../lib/sessao'
+import { CATEGORIAS, type Bairro, type Categoria, type Vendedor } from '../lib/tipos'
 import CampoFoto from '../componentes/CampoFoto'
-import { IconePino } from '../componentes/icones'
+import { Aviso, CabecalhoTela, ErroCarga, Esqueleto, useToast } from '../componentes/ui'
+import { IconeEscudo, IconeMais, IconeSeta } from '../componentes/icones'
+import { telefoneBonito } from '../componentes/vendedor/util'
+import { BarraSalvar, Campo, ROLAGEM_SEGURA, ErroCampo, TituloGrupo } from '../componentes/vendedor/form/Campo'
+import { ChecklistLoja } from '../componentes/vendedor/form/ChecklistLoja'
+import { PreviaLoja } from '../componentes/vendedor/form/PreviaLoja'
 
-interface Coord {
-  lat: number
-  lng: number
+type CampoErro = 'nome' | 'categoria' | 'bairro' | 'whatsapp'
+type Erros = Partial<Record<CampoErro, string>>
+type Fase = 'parado' | 'foto' | 'salvando'
+
+const FOCO: [CampoErro, string][] = [['nome', 'nome-loja'], ['categoria', 'categoria-primeira'], ['bairro', 'bairro'], ['whatsapp', 'whats']]
+const MAX_HISTORIA = 600
+
+interface Extras {
+  nota: number | null
+  avaliacoes: number
+  produtos: { nome: string; quantidade: number }[]
 }
-type OrigemCoord = 'salvo' | 'gps' | 'bairro'
 
+/** Criar a loja (primeiro acesso) ou editar o perfil público. Uma tela, de cima para baixo. */
 export default function Loja() {
-  const { user, recarregar } = useSessao()
+  const { perfil } = useSessao()
   const navigate = useNavigate()
+  const toast = useToast()
 
-  const [pronto, setPronto] = useState(false)
+  const [carga, setCarga] = useState<'carregando' | 'pronto' | 'erro'>('carregando')
+  const [erroCarga, setErroCarga] = useState('')
+  const [tentativa, setTentativa] = useState(0)
   const [bairros, setBairros] = useState<Bairro[]>([])
-  const [nomeLoja, setNomeLoja] = useState('')
-  const [bairro, setBairro] = useState('')
-  const [categoria, setCategoria] = useState<Categoria | ''>('')
-  const [historia, setHistoria] = useState('')
-  const [whats, setWhats] = useState('')
-  const [endereco, setEndereco] = useState('')
-  const [fotoAtual, setFotoAtual] = useState<string | null>(null)
-  const [foto, setFoto] = useState<File | null>(null)
-  const [coord, setCoord] = useState<Coord | null>(null)
-  const [origem, setOrigem] = useState<OrigemCoord>('bairro')
-  const [bairroSalvo, setBairroSalvo] = useState('')
-  const [msgGps, setMsgGps] = useState('')
-  const [erro, setErro] = useState('')
-  const [salvando, setSalvando] = useState(false)
+  const [existente, setExistente] = useState<Vendedor | null>(null)
+  const [extras, setExtras] = useState<Extras>({ nota: null, avaliacoes: 0, produtos: [] })
 
-  const uid = user?.id
+  const [nomeLoja, setNomeLoja] = useState('')
+  const [categoria, setCategoria] = useState<Categoria | null>(null)
+  const [bairro, setBairro] = useState('')
+  const [endereco, setEndereco] = useState('')
+  const [whats, setWhats] = useState('')
+  const [horario, setHorario] = useState('')
+  const [historia, setHistoria] = useState('')
+  const [foto, setFoto] = useState<File | null>(null)
+  const [fotoAtual, setFotoAtual] = useState<string | null>(null)
+
+  const [erros, setErros] = useState<Erros>({})
+  const [erroGeral, setErroGeral] = useState('')
+  const [fase, setFase] = useState<Fase>('parado')
+
+  const bairroDoPerfil = perfil?.bairro ?? ''
   useEffect(() => {
-    if (!uid) return
     let ativo = true
-    void Promise.all([
-      supabase.from('bairros').select('nome,lat,lng').order('nome'),
-      supabase.from('vendedores').select('*').eq('id', uid).maybeSingle(),
-      supabase.from('vendedor_local').select('*').eq('vendedor_id', uid).maybeSingle(),
-    ]).then(([b, v, l]) => {
-      if (!ativo) return
-      setBairros((b.data as Bairro[] | null) ?? [])
-      const loja = v.data as Vendedor | null
-      if (loja) {
-        setNomeLoja(loja.nome_loja)
-        setBairro(loja.bairro)
-        setBairroSalvo(loja.bairro)
-        setCategoria(loja.categoria)
-        setHistoria(loja.historia)
-        setWhats(semPais(loja.whatsapp))
-        setFotoAtual(loja.foto_url)
-      }
-      const local = l.data as VendedorLocal | null
-      if (local) {
-        setEndereco(local.endereco)
-        setCoord({ lat: local.lat, lng: local.lng })
-        setOrigem('salvo')
-      }
-      setPronto(true)
-    })
+    Promise.all([minhaLoja(), listarBairros()])
+      .then(async ([loja, lista]) => {
+        const v = loja.vendedor
+        const detalhe = v ? await obterVendedor(v.id, null) : null
+        if (!ativo) return
+        setBairros(lista)
+        setEndereco(loja.endereco)
+        if (v) {
+          setExistente(v)
+          setNomeLoja(v.nome_loja)
+          setCategoria(v.categoria)
+          setBairro(v.bairro)
+          setWhats(telefoneBonito(semPais(v.whatsapp)))
+          setHorario(v.horario)
+          setHistoria(v.historia)
+          setFotoAtual(v.foto_url)
+        } else if (lista.some((b) => b.nome === bairroDoPerfil)) {
+          setBairro(bairroDoPerfil)
+        }
+        if (detalhe) setExtras({ nota: detalhe.nota, avaliacoes: detalhe.avaliacoes.length, produtos: detalhe.produtos })
+        setCarga('pronto')
+      })
+      .catch((e: unknown) => {
+        if (!ativo) return
+        setErroCarga(mensagemDe(e))
+        setCarga('erro')
+      })
     return () => {
       ativo = false
     }
-  }, [uid])
+  }, [tentativa, bairroDoPerfil])
 
-  if (!pronto) return <Carregando />
+  const fotoPrevia = useMemo(() => (foto ? URL.createObjectURL(foto) : null), [foto])
+  useEffect(() => () => {
+    if (fotoPrevia) URL.revokeObjectURL(fotoPrevia)
+  }, [fotoPrevia])
 
-  function usarGps() {
-    if (!navigator.geolocation) {
-      setMsgGps('Seu aparelho não deixa pegar a localização. Vamos usar o centro do bairro.')
-      return
-    }
-    setMsgGps('Buscando sua localização…')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoord({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-        setOrigem('gps')
-        setMsgGps('Localização pega. Só a distância aproximada aparece para os clientes.')
-      },
-      () => setMsgGps('Não consegui pegar a localização. Vamos usar o centro do bairro.'),
-      { timeout: 10000 },
+  const primeiroNome = perfil?.nome.split(' ')[0] ?? ''
+  const nova = existente === null
+  const semProdutos = extras.produtos.length === 0
+
+  const cabecalho = nova ? (
+    <header className="flex flex-col gap-2 pt-1">
+      <p className="sobretitulo">Olá, {primeiroNome}</p>
+      <h1 className="titulo-tela">Vamos abrir sua loja</h1>
+      <p className="apoio">É o que os vizinhos veem antes de pedir. Leva uns 3 minutos, e dá para mudar tudo depois.</p>
+    </header>
+  ) : (
+    <CabecalhoTela
+      sobretitulo="Seu perfil público"
+      titulo="Minha loja"
+      acao={
+        <Link to={`/vendedor/${existente.id}`} className="btn btn-linha btn-sm shrink-0">
+          Ver como cliente <IconeSeta tamanho={16} />
+        </Link>
+      }
+    />
+  )
+
+  if (carga === 'carregando') {
+    return (
+      <section className="flex flex-col gap-6 entra">
+        <div className="flex flex-col gap-3 pt-1">
+          <div className="esqueleto h-4 w-28" />
+          <div className="esqueleto h-9 w-3/4" />
+        </div>
+        <Esqueleto linhas={1} altura="h-64" />
+        <Esqueleto linhas={2} altura="h-40" />
+      </section>
+    )
+  }
+  if (carga === 'erro') {
+    return (
+      <section className="flex flex-col gap-6 entra">
+        <h1 className="titulo-tela">Minha loja</h1>
+        <ErroCarga texto={erroCarga} aoTentar={() => { setCarga('carregando'); setTentativa((t) => t + 1) }} />
+      </section>
     )
   }
 
-  async function salvar(e: FormEvent) {
-    e.preventDefault()
-    setErro('')
-    const nome = nomeLoja.trim()
+  const ocupado = fase !== 'parado'
+  const disponiveis = extras.produtos.filter((p) => p.quantidade > 0)
+
+  function limpar(campo: CampoErro) {
+    if (erros[campo]) setErros((e) => ({ ...e, [campo]: undefined }))
+    setErroGeral('')
+  }
+
+  function validar(): Erros {
+    const e: Erros = {}
+    if (nomeLoja.trim().length < 3) e.nome = 'Dê um nome para a sua loja, com pelo menos 3 letras. Ex.: Doces da Cida'
+    if (!categoria) e.categoria = 'Escolha o que você vende. Dá para trocar depois.'
+    if (!bairro) e.bairro = 'Escolha o seu bairro na lista.'
+    if (!whats.trim()) e.whatsapp = 'Escreva seu WhatsApp com DDD. Ex.: (81) 90000-0001'
+    else if (!normalizarWhats(whats)) e.whatsapp = 'Faltam números. Escreva com DDD, assim: (81) 90000-0001'
+    return e
+  }
+
+  function focarPrimeiro(e: Erros) {
+    const alvo = FOCO.find(([c]) => e[c])
+    const el = alvo ? document.getElementById(alvo[1]) : null
+    if (!el) return
+    el.focus({ preventScroll: true })
+    el.scrollIntoView({ block: 'center' })
+  }
+
+  async function salvar(ev: FormEvent) {
+    ev.preventDefault()
+    if (ocupado) return
+    const e = validar()
+    setErros(e)
+    setErroGeral('')
     const numero = normalizarWhats(whats)
-    const centro = bairros.find((b) => b.nome === bairro)
-    if (nome.length < 2) return setErro('Escreva o nome da loja (pelo menos 2 letras).')
-    if (!centro) return setErro('Escolha o seu bairro.')
-    if (!categoria) return setErro('Escolha a categoria da loja.')
-    if (!numero) return setErro('O WhatsApp parece incompleto. Escreva com DDD, só números. Exemplo: 81 91234 5678.')
-    if (!uid) return
+    if (Object.keys(e).length > 0 || !categoria || !numero) return focarPrimeiro(e)
 
-    // GPS escolhido vale sempre; coordenada salva só vale se o bairro não mudou; senão, centro do bairro.
-    const usaCoord = origem === 'gps' || (origem === 'salvo' && bairro === bairroSalvo)
-    const destino: Coord = usaCoord && coord ? coord : { lat: centro.lat, lng: centro.lng }
-
-    setSalvando(true)
+    let fotoUrl = fotoAtual
+    if (foto) {
+      setFase('foto')
+      try {
+        fotoUrl = await prepararFoto(foto)
+      } catch {
+        setFase('parado')
+        setErroGeral('Não deu para usar essa foto. Tente outra, ou salve sem foto e ponha depois.')
+        return
+      }
+    }
+    setFase('salvando')
     try {
-      const fotoUrl = foto ? await enviarFoto(foto, uid) : fotoAtual
-      const v = await supabase.from('vendedores').upsert({
-        id: uid,
-        nome_loja: nome,
-        bairro,
-        categoria,
-        historia: historia.trim(),
-        whatsapp: numero,
-        foto_url: fotoUrl,
-      })
-      if (v.error) throw v.error
-      const l = await supabase.from('vendedor_local').upsert({
-        vendedor_id: uid,
-        endereco: endereco.trim(),
-        lat: destino.lat,
-        lng: destino.lng,
-      })
-      if (l.error) throw l.error
-      await recarregar()
-      navigate('/painel')
+      await salvarLoja({ nome_loja: nomeLoja, bairro, categoria, historia, whatsapp: numero, horario, endereco, foto_url: fotoUrl })
+      if (semProdutos) {
+        toast({ tipo: 'ok', texto: nova ? 'Loja criada. Agora o primeiro produto.' : 'Loja salva. Falta só o primeiro produto.' })
+        navigate('/produto/novo')
+      } else {
+        toast({ tipo: 'ok', texto: 'Loja salva. Os vizinhos já veem as mudanças.' })
+        navigate('/painel')
+      }
     } catch (err) {
-      setErro(traduzirErro(err))
-      setSalvando(false)
+      setFase('parado')
+      const msg = mensagemDe(err)
+      const codigo = err instanceof ErroApp ? err.codigo : ''
+      if (codigo === 'nome' || codigo === 'bairro' || codigo === 'whatsapp') {
+        const novo = { [codigo]: msg }
+        setErros(novo)
+        focarPrimeiro(novo)
+      } else {
+        setErroGeral(msg)
+      }
     }
   }
 
+  const textoBotao = fase === 'foto' ? 'Preparando a foto…' : fase === 'salvando' ? 'Salvando…' : nova ? 'Criar minha loja' : 'Salvar loja'
+
   return (
-    <form onSubmit={salvar} className="flex flex-col gap-5">
-      <h1 className="text-3xl font-extrabold text-marinho">{bairroSalvo ? 'Minha loja' : 'Cadastre sua loja'}</h1>
+    <section className="flex flex-col gap-6 entra">
+      {cabecalho}
 
-      <div className="vidro flex flex-col gap-4 p-5">
-        <div>
-          <label htmlFor="nomeLoja" className="rotulo">Nome da loja</label>
-          <input id="nomeLoja" className="campo" required maxLength={60} value={nomeLoja} onChange={(e) => setNomeLoja(e.target.value)} />
-        </div>
+      {(nova || semProdutos) && (
+        <ChecklistLoja
+          lojaFeita={!nova}
+          acao={!nova ? (
+            <Link to="/produto/novo" className="btn btn-linha w-full">
+              <IconeMais tamanho={20} /> Cadastrar primeiro produto
+            </Link>
+          ) : undefined}
+        />
+      )}
 
-        <div>
-          <label htmlFor="bairro" className="rotulo">Bairro</label>
-          <select id="bairro" className="campo" required value={bairro} onChange={(e) => { setBairro(e.target.value); if (origem === 'gps') setOrigem('bairro') }}>
-            <option value="" disabled>Escolha seu bairro</option>
-            {bairros.map((b) => (
-              <option key={b.nome} value={b.nome}>{b.nome}</option>
-            ))}
-          </select>
-        </div>
+      <form onSubmit={salvar} noValidate className={`flex flex-col gap-5 ${ROLAGEM_SEGURA}`}>
+        <div className="cartao flex flex-col gap-6 p-5">
+          <TituloGrupo titulo="Como os vizinhos te encontram" />
+          <CampoFoto
+            id="foto-loja" formato="capa" rotulo="Foto da loja" opcional
+            textoBotao="Escolher uma foto" convite="Uma foto do que você faz de melhor. Aparece no topo da sua loja."
+            arquivo={foto} urlAtual={fotoAtual} aoEscolher={setFoto}
+          />
 
-        <div role="group" aria-labelledby="rotulo-categoria">
-          <span id="rotulo-categoria" className="rotulo">Categoria</span>
-          <div className="flex flex-wrap gap-2">
-            {CATEGORIAS.map((c) => (
-              <button key={c} type="button" className="chip min-h-12 px-5" aria-pressed={categoria === c} onClick={() => setCategoria(c)}>
-                {c}
-              </button>
-            ))}
+          <Campo id="nome-loja" rotulo="Nome da loja" exemplo="Ex.: Marmitas da Dona Marta, Doces da Cida" erro={erros.nome}>
+            {(l) => (
+              <input {...l} className="campo" maxLength={60} autoComplete="organization" autoCapitalize="words" value={nomeLoja}
+                onChange={(e) => { setNomeLoja(e.target.value); limpar('nome') }} />
+            )}
+          </Campo>
+
+          <div role="group" aria-labelledby="rotulo-categoria-loja" aria-describedby={erros.categoria ? 'categoria-erro' : undefined} className="flex flex-col">
+            <span id="rotulo-categoria-loja" className="rotulo">O que você vende?</span>
+            <div className="flex flex-wrap gap-2">
+              {CATEGORIAS.map((c, i) => (
+                <button key={c} id={i === 0 ? 'categoria-primeira' : undefined} type="button" className="chip" aria-pressed={categoria === c}
+                  onClick={() => { setCategoria(c); limpar('categoria') }}>
+                  {c}
+                </button>
+              ))}
+            </div>
+            <ErroCampo id="categoria-erro" erro={erros.categoria} />
           </div>
         </div>
 
-        <div>
-          <label htmlFor="historia" className="rotulo">Sua história</label>
-          <textarea id="historia" className="campo" maxLength={600} value={historia} onChange={(e) => setHistoria(e.target.value)} aria-describedby="contador" />
-          <p id="contador" className="tabular mt-1 text-suave">{historia.length} de 600 letras</p>
+        <div className="cartao flex flex-col gap-6 p-5">
+          <TituloGrupo titulo="Onde você fica" />
+          <div className="aviso aviso-ok">
+            <span className="mt-0.5"><IconeEscudo tamanho={22} /></span>
+            <p className="min-w-0">
+              <strong className="font-extrabold">Só você vê o seu endereço.</strong>{' '}
+              <span className="font-medium">O cliente vê só o bairro e a distância aproximada.</span>
+            </p>
+          </div>
+
+          <Campo id="bairro" rotulo="Bairro" erro={erros.bairro} ajuda="Aparece na sua loja, junto com a distância.">
+            {(l) => (
+              <select {...l} className="campo" value={bairro} onChange={(e) => { setBairro(e.target.value); limpar('bairro') }}>
+                <option value="" disabled>Escolha seu bairro</option>
+                {bairros.map((b) => <option key={b.nome} value={b.nome}>{b.nome}</option>)}
+              </select>
+            )}
+          </Campo>
+
+          <Campo id="endereco" rotulo="Endereço" opcional exemplo="Rua e número. Ex.: Rua das Flores, 120" ajuda="Ajuda a calcular a distância até os vizinhos.">
+            {(l) => (
+              <input {...l} className="campo" maxLength={120} autoComplete="street-address" value={endereco} onChange={(e) => setEndereco(e.target.value)} />
+            )}
+          </Campo>
         </div>
 
-        <div>
-          <label htmlFor="whats" className="rotulo">WhatsApp (com DDD, só números)</label>
-          <input id="whats" className="campo" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="81 91234 5678" required value={whats} onChange={(e) => setWhats(e.target.value)} />
+        <div className="cartao flex flex-col gap-6 p-5">
+          <TituloGrupo titulo="Como falar com você" texto="Pagamento e entrega são combinados com o cliente pelo WhatsApp." />
+          <Campo id="whats" rotulo="WhatsApp" exemplo="Com DDD. Ex.: (81) 90000-0001" erro={erros.whatsapp} ajuda="Cada pedido vem com um botão para falar com você.">
+            {(l) => (
+              <input {...l} className="campo tabular" type="tel" inputMode="tel" autoComplete="tel-national" maxLength={20} value={whats}
+                onChange={(e) => { setWhats(e.target.value); limpar('whatsapp') }}
+                onBlur={() => { const n = normalizarWhats(whats); if (n) setWhats(telefoneBonito(semPais(n))) }} />
+            )}
+          </Campo>
+
+          <Campo id="horario" rotulo="Quando você atende" opcional exemplo="Ex.: Seg a sáb, das 10h às 14h" ajuda="Se deixar em branco, aparece “Combine pelo WhatsApp”.">
+            {(l) => (
+              <input {...l} className="campo" maxLength={60} autoComplete="off" value={horario} onChange={(e) => setHorario(e.target.value)} />
+            )}
+          </Campo>
         </div>
 
-        <CampoFoto id="foto-loja" rotulo="Foto da loja (opcional)" textoBotao="Escolher foto" arquivo={foto} urlAtual={fotoAtual} aoEscolher={setFoto} />
-      </div>
-
-      <div className="vidro flex flex-col gap-4 p-5">
-        <h2 className="text-xl font-bold text-marinho">Onde você fica</h2>
-        <button type="button" className="btn btn-vidro w-full" onClick={usarGps}>
-          <IconePino />
-          Usar minha localização
-        </button>
-        <p aria-live="polite" className="text-suave">
-          {msgGps || 'Se não usar, vamos usar o centro do bairro. Os clientes só veem a distância aproximada.'}
-        </p>
-        <div>
-          <label htmlFor="endereco" className="rotulo">Endereço (opcional)</label>
-          <input id="endereco" className="campo" autoComplete="street-address" value={endereco} onChange={(e) => setEndereco(e.target.value)} aria-describedby="dica-endereco" />
-          <p id="dica-endereco" className="mt-1 text-suave">Só você vê. Ninguém mais tem acesso.</p>
+        <div className="cartao flex flex-col gap-4 p-5">
+          <Campo
+            id="historia"
+            rotulo="Sua história"
+            opcional
+            exemplo="Ex.: Aprendi a cozinhar com minha avó. Faço tudo de manhã, com tempero de casa."
+            ajuda={
+              <span className="flex items-start justify-between gap-3">
+                <span>Clientes confiam mais quando conhecem quem faz.</span>
+                <span className="tabular shrink-0">{historia.length}/{MAX_HISTORIA}</span>
+              </span>
+            }
+          >
+            {(l) => (
+              <textarea {...l} className="campo" rows={4} maxLength={MAX_HISTORIA} value={historia} onChange={(e) => setHistoria(e.target.value)} />
+            )}
+          </Campo>
         </div>
-      </div>
 
-      <Aviso tipo="erro">{erro}</Aviso>
-      <button type="submit" className="btn btn-destaque w-full" disabled={salvando}>
-        {salvando ? 'Salvando…' : 'Salvar loja'}
-      </button>
-    </form>
+        <PreviaLoja
+          nome={nomeLoja} dono={existente?.dono ?? primeiroNome} categoria={categoria} bairro={bairro} fotoUrl={fotoPrevia ?? fotoAtual}
+          nota={extras.nota} avaliacoes={extras.avaliacoes} destaques={disponiveis.map((p) => p.nome)} disponiveis={disponiveis.length}
+        />
+
+        <BarraSalvar>
+          {erroGeral && <Aviso tipo="erro">{erroGeral}</Aviso>}
+          <button type="submit" className="btn btn-marca w-full" disabled={ocupado}>{textoBotao}</button>
+          <p className="sr-only" aria-live="polite">{ocupado ? textoBotao : ''}</p>
+        </BarraSalvar>
+      </form>
+    </section>
   )
 }

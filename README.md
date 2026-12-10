@@ -8,6 +8,25 @@ Marketplace local inspirado nas feiras das vilas medievais. Conecta pequenos pro
 
 **Stack:** React, Vite, TypeScript, Tailwind v4 e PWA, com Supabase (Auth, Postgres, Storage e RLS). Testes com Vitest e Playwright.
 
+## Rodar o modo demonstração (sem Docker, sem banco)
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+```
+
+- **App:** `http://localhost:5173` (abra no celular ou em janela estreita). Contas de teste, senha `feira123`:
+  clientes `ana@`, `bruno@`, `lucas@`, `rita@feira.test`; vendedores `marta@`, `julia@`, `antonio@feira.test` (e outros).
+  A tela "Entrar" tem atalhos "Entrar como Ana" e "Entrar como Dona Marta".
+- **Apresentação:** `http://localhost:5173/apresentacao` mostra dois celulares lado a lado (cliente e vendedora)
+  e um painel com o roteiro dos requisitos, que acende conforme cada um acontece. Botões para simular um pedido
+  de vizinho, a corrida pela última unidade (CT06/BUG-001) e recomeçar.
+- Os dados ficam no `localStorage` do navegador (`src/dados/`): um banco simulado que aplica as mesmas regras
+  das funções do Supabase (estoque atômico, preço vindo do banco, endereço nunca devolvido) e sincroniza as abas
+  e os dois celulares em tempo real. Todos os dados são fictícios. Fotos: Wikimedia Commons (`public/fotos/CREDITOS.md`).
+
+O backend de produção (Supabase: Auth, Postgres com RLS, Storage) continua documentado abaixo e em `supabase/`.
+
 ## Onde está cada regra importante
 
 | Regra | Onde |
@@ -17,7 +36,7 @@ Marketplace local inspirado nas feiras das vilas medievais. Conecta pequenos pro
 | Preço confiável | `criar_pedido` usa o preço do banco, não o que vem do navegador |
 | Fotos leves (RNF03) | `src/lib/foto.ts` redimensiona a foto no celular para 800 px e WebP de até 200 KB |
 
-## Rodar localmente (com Supabase local, precisa de Docker)
+## Backend de produção: rodar com Supabase local (precisa de Docker)
 
 ```bash
 npm install
