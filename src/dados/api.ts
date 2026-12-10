@@ -666,7 +666,7 @@ export function simularCorridaUltimaUnidade(vendedorId = 'v-marta'): { produto: 
       e.pedidos.unshift(pedido)
       notificar(e, { usuario_id: v.id, tipo: 'pedido_novo', titulo: `Pedido novo ${numeroPedido(pedido.numero)}`, texto: `${nome} pediu ${p.quantidade} × ${p.nome}.`, link: '/painel/pedidos' })
     }
-    registrar(e, 'pedido_criado', `Dois clientes pediram, ao mesmo tempo, as ${p.quantidade} unidade(s) restantes de "${p.nome}"`)
+    registrar(e, 'pedido_criado', `Dois clientes pediram, ao mesmo tempo, ${p.quantidade === 1 ? 'a última unidade' : `as últimas ${p.quantidade} unidades`} de "${p.nome}"`)
     return { produto: p.nome, restam: p.quantidade }
   })
 }

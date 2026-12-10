@@ -396,7 +396,7 @@ export default function Apresentacao() {
   }
 
   return (
-    <div className="palco relative flex flex-col overflow-hidden min-[1100px]:fixed min-[1100px]:inset-0 min-[1100px]:grid min-[1100px]:grid-cols-[clamp(15rem,19vw,24rem)_minmax(0,1fr)_clamp(21rem,24vw,25rem)] min-[1100px]:grid-rows-[minmax(0,1fr)] min-[1100px]:overflow-hidden">
+    <div className="palco relative flex flex-col overflow-clip min-[1100px]:fixed min-[1100px]:inset-0 min-[1100px]:grid min-[1100px]:grid-cols-[clamp(15rem,19vw,24rem)_minmax(0,1fr)_clamp(21rem,24vw,25rem)] min-[1100px]:grid-rows-[minmax(0,1fr)]">
       <div className="palco-grade" aria-hidden="true" />
       <div className="palco-brilho palco-brilho-1" aria-hidden="true" />
       <div className="palco-brilho palco-brilho-2" aria-hidden="true" />

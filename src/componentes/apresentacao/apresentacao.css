@@ -42,7 +42,7 @@
   filter: blur(80px);
 }
 .palco-brilho-1 { left: 30%; top: 12%; width: 34rem; height: 34rem; background: rgb(176 74 23 / 22%); }
-.palco-brilho-2 { left: 4%; bottom: -10%; width: 22rem; height: 22rem; background: rgb(176 74 23 / 12%); }
+.palco-brilho-2 { left: 4%; bottom: 0; width: 22rem; height: 22rem; background: rgb(176 74 23 / 12%); }
 
 /* selo com ponto pulsante */
 .palco-selo {

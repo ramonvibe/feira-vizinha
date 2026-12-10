@@ -23,7 +23,7 @@ function armazenamento(): Storage | null {
 function carregar(): Estado {
   const ls = armazenamento()
   const bruto = ls?.getItem(CHAVE) ?? null
-  if (cache && bruto === cacheBruto) return cache
+  if (cache && (bruto === cacheBruto || !ls)) return cache
   if (bruto) {
     try {
       const e = JSON.parse(bruto) as Estado
@@ -49,6 +49,12 @@ function gravar(e: Estado) {
     armazenamento()?.setItem(CHAVE, bruto)
   } catch {
     /* cota cheia (muitas fotos): mantém só em memória */
+    try {
+      armazenamento()?.removeItem(CHAVE)
+    } catch {
+      /* nada */
+    }
+    cacheBruto = null
   }
 }
 
