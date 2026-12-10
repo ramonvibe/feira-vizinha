@@ -259,7 +259,7 @@
 }
 .req-feito .req-codigo { color: #8f3a10; }
 .req-titulo { font-weight: 600; letter-spacing: -.005em; }
-.req-dica { grid-column: 2 / 4; color: var(--painel-suave); font-size: 12.5px; line-height: 1.45; }
+.req-dica { grid-column: 2 / 4; color: var(--painel-suave); font-size: 12.5px; line-height: 1.4; }
 .req-selo {
   align-self: center;
   padding: 2px 8px;
@@ -273,10 +273,10 @@
 
 .cena {
   display: grid;
-  grid-template-columns: 32px 1fr;
-  gap: 2px 10px;
+  grid-template-columns: 30px 1fr;
+  gap: 1px 10px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: 1px solid var(--painel-linha);
   border-radius: 10px;
   background: var(--painel-superficie);
@@ -287,11 +287,12 @@
 .cena:hover:not(:disabled) { border-color: var(--painel-linha-forte); background: #fff; }
 .cena:active:not(:disabled) { transform: translateY(1px); }
 .cena:disabled { opacity: .5; cursor: not-allowed; }
+.cena-simples { align-items: center; }
 .cena-icone {
   display: grid;
   grid-row: span 2;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border-radius: 8px;
   color: #8f3a10;
@@ -347,3 +348,30 @@
 }
 .botao-painel-icone { min-height: 30px; padding: 0 10px; border-color: var(--painel-linha); color: var(--painel-suave); font-size: 12px; }
 .botao-painel-icone:hover { color: #172033; }
+
+.botao-icone-painel {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--painel-suave);
+}
+.botao-icone-painel:hover { background: var(--painel-papel); color: #172033; }
+
+/* empilhado (tela menor que 1100 px): o painel cresce com o conteúdo, sem rolagem interna */
+@media (max-width: 1099px) {
+  .painel-topo { overflow: visible; }
+  .painel-aovivo { flex: none; max-height: 22rem; }
+}
+
+/* notebook de 768 px de altura: tudo do roteiro e das cenas à vista, sem rolar */
+@media (min-width: 1100px) and (max-height: 840px) {
+  .painel-secao { padding: 11px 16px; }
+  .painel-titulo { margin-bottom: 8px; }
+  .req { padding: 3px 8px; }
+  .painel-aovivo { flex-basis: 6.5rem; min-height: 6.5rem; }
+  .cena { padding: 7px 12px; }
+}

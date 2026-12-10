@@ -148,7 +148,7 @@ const ROTEIRO: { codigo: string; titulo: string; tipos: TipoEvento[]; dica: stri
   { codigo: 'RF03', titulo: 'Fazer pedido', tipos: ['pedido_criado'], dica: 'Ana abre a loja da Dona Marta, põe uma marmita na sacola e faz o pedido.' },
   { codigo: 'RF04', titulo: 'Status do pedido', tipos: ['status_mudou'], dica: 'Dona Marta aceita o pedido. O status muda na hora no celular da Ana.' },
   { codigo: 'RF05', titulo: 'Baixa automática de estoque', tipos: ['estoque_baixou'], dica: 'Ao aceitar, o estoque cai sozinho. Mostre em Estoque.' },
-  { codigo: 'BUG-001', titulo: 'Corrigido: estoque nunca negativo', tipos: ['esgotado_bloqueado'], dica: 'Use a cena “Corrida pela última unidade” e aceite os dois pedidos.' },
+  { codigo: 'BUG-001', titulo: 'Bug do estoque corrigido', tipos: ['esgotado_bloqueado'], dica: 'Use a cena “Corrida pela última unidade”: o 2º aceite é bloqueado e o estoque nunca fica negativo.' },
   { codigo: 'v1.1', titulo: 'Avaliação do vizinho', tipos: ['avaliacao'], dica: 'Com o pedido entregue, a Ana dá a nota em Meus pedidos.' },
 ]
 
@@ -169,11 +169,11 @@ function Roteiro({ eventos }: { eventos: Evento[] }) {
   const proximo = feitos.indexOf(false)
   return (
     <section className="painel-secao" aria-labelledby="titulo-roteiro">
-      <div className="mb-2.5 flex items-center justify-between gap-3">
+      <div className="mb-2 flex items-center justify-between gap-3">
         <h3 id="titulo-roteiro" className="painel-titulo m-0">Requisitos</h3>
         <span className="tabular text-[12px] font-semibold text-[#475569]">{total} de {ROTEIRO.length} feitos</span>
       </div>
-      <div className="painel-barra mb-3" role="progressbar" aria-label="Requisitos mostrados" aria-valuemin={0} aria-valuemax={ROTEIRO.length} aria-valuenow={total}>
+      <div className="painel-barra mb-2.5" role="progressbar" aria-label="Requisitos mostrados" aria-valuemin={0} aria-valuemax={ROTEIRO.length} aria-valuenow={total}>
         <span style={{ width: `${(total / ROTEIRO.length) * 100}%` }} />
       </div>
       <ol className="m-0 flex list-none flex-col gap-0.5 p-0">
@@ -201,6 +201,11 @@ function Roteiro({ eventos }: { eventos: Evento[] }) {
 function Cenas({ aoRecomecar }: { aoRecomecar: () => void }) {
   const [aviso, setAviso] = useState('')
   const [confirmando, setConfirmando] = useState(false)
+  useEffect(() => {
+    if (!aviso) return
+    const t = setTimeout(() => setAviso(''), 9000)
+    return () => clearTimeout(t)
+  }, [aviso])
   // Produto que a corrida vai usar (o de menor estoque da Dona Marta), para a explicação dizer a verdade.
   const alvo = useAoVivo(() => {
     const p = ler().produtos.filter((x) => x.vendedor_id === 'v-marta' && x.quantidade > 0).sort((a, b) => a.quantidade - b.quantidade)[0]
@@ -230,13 +235,12 @@ function Cenas({ aoRecomecar }: { aoRecomecar: () => void }) {
     <section className="painel-secao" aria-labelledby="titulo-cenas">
       <h3 id="titulo-cenas" className="painel-titulo">Cenas</h3>
       <div className="flex flex-col gap-2">
-        <button type="button" className="cena" onClick={pedidoVizinho}>
-          <span className="cena-icone" aria-hidden="true"><IconeSacola tamanho={18} /></span>
+        <button type="button" className="cena cena-simples" onClick={pedidoVizinho}>
+          <span className="cena-icone" aria-hidden="true"><IconeSacola tamanho={17} /></span>
           <span className="cena-titulo">Chegar pedido de um vizinho</span>
-          <span className="cena-texto">Um pedido novo aparece no painel da Dona Marta.</span>
         </button>
         <button type="button" className="cena" onClick={corrida} disabled={!alvo}>
-          <span className="cena-icone" aria-hidden="true"><IconeRaio tamanho={18} /></span>
+          <span className="cena-icone" aria-hidden="true"><IconeRaio tamanho={17} /></span>
           <span className="cena-titulo">Corrida pela última unidade <span className="mono text-[12px] font-semibold text-[#8f3a10]">CT06</span></span>
           <span className="cena-texto">{explicaCorrida}</span>
         </button>
@@ -302,9 +306,9 @@ function BotaoTelaCheia() {
   }, [])
   if (typeof document !== 'undefined' && !document.fullscreenEnabled) return null
   return (
-    <button type="button" className="botao-painel botao-painel-icone" aria-pressed={cheia} title={cheia ? 'Sair da tela cheia' : 'Tela cheia'}
+    <button type="button" className="botao-icone-painel" aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'} aria-pressed={cheia} title={cheia ? 'Sair da tela cheia' : 'Tela cheia (para o projetor)'}
       onClick={() => (cheia ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>
-      <IconeTelaCheia tamanho={16} /> {cheia ? 'Sair' : 'Tela cheia'}
+      <IconeTelaCheia tamanho={18} />
     </button>
   )
 }
@@ -326,7 +330,7 @@ function Painel({ eventos, aoRecomecar }: { eventos: Evento[]; aoRecomecar: () =
         </div>
         <AoVivo eventos={eventos.slice(0, 30)} />
       </div>
-      <footer className="flex-none border-t border-[rgb(23_32_51/11%)] px-4 py-2.5 text-[11.5px] text-[#475569]">
+      <footer className="flex-none truncate border-t border-[rgb(23_32_51/11%)] px-4 py-2 text-[11px] text-[#475569]">
         Dados fictícios · Guilda Digital · Engenharia de Software
       </footer>
     </aside>
@@ -392,7 +396,7 @@ export default function Apresentacao() {
   }
 
   return (
-    <div className="palco relative flex flex-col min-[1100px]:fixed min-[1100px]:inset-0 min-[1100px]:grid min-[1100px]:grid-cols-[clamp(16rem,20vw,24rem)_minmax(0,1fr)_clamp(20rem,23vw,24rem)] min-[1100px]:grid-rows-[minmax(0,1fr)] min-[1100px]:overflow-hidden">
+    <div className="palco relative flex flex-col overflow-hidden min-[1100px]:fixed min-[1100px]:inset-0 min-[1100px]:grid min-[1100px]:grid-cols-[clamp(15rem,19vw,24rem)_minmax(0,1fr)_clamp(21rem,24vw,25rem)] min-[1100px]:grid-rows-[minmax(0,1fr)] min-[1100px]:overflow-hidden">
       <div className="palco-grade" aria-hidden="true" />
       <div className="palco-brilho palco-brilho-1" aria-hidden="true" />
       <div className="palco-brilho palco-brilho-2" aria-hidden="true" />
@@ -410,12 +414,12 @@ export default function Apresentacao() {
           <p className="m-0 mt-6 max-w-[20rem] text-[clamp(1.15rem,1.45vw,1.6rem)] leading-[1.25] font-bold tracking-[-.035em] text-white">
             A feira do bairro, agora no celular.
           </p>
-        </div>
 
-        <ul className="m-0 flex list-none flex-col gap-4 p-0" aria-label="Os dois aparelhos">
+        <ul className="m-0 mt-[clamp(2rem,6vh,4rem)] flex list-none flex-col gap-4 p-0" aria-label="Os dois aparelhos">
           <Legenda numero="01" titulo="Cliente · Ana">Mora em Vila Nova. Busca perto de casa e faz o pedido.</Legenda>
           <Legenda numero="02" titulo="Vendedora · Dona Marta">Faz marmitas. Recebe, aceita e o estoque baixa sozinho.</Legenda>
         </ul>
+        </div>
 
         <div className="hidden min-[1100px]:block">
           <NotaAoVivo evento={eventos[0]} />
@@ -445,7 +449,7 @@ export default function Apresentacao() {
 
       {/* direita: painel do apresentador */}
       <div className="relative min-h-0 px-4 pb-8 min-[1100px]:p-0">
-        <div className="mx-auto h-[min(46rem,90dvh)] max-w-[34rem] overflow-hidden rounded-2xl shadow-[0_30px_80px_-30px_rgb(0_0_0/80%)] min-[1100px]:h-full min-[1100px]:max-w-none min-[1100px]:rounded-none min-[1100px]:shadow-[-30px_0_80px_-20px_rgb(0_0_0/55%)]">
+        <div className="mx-auto max-w-[34rem] overflow-hidden rounded-2xl shadow-[0_30px_80px_-30px_rgb(0_0_0/80%)] min-[1100px]:h-full min-[1100px]:max-w-none min-[1100px]:rounded-none min-[1100px]:shadow-[-30px_0_80px_-20px_rgb(0_0_0/55%)]">
           <Painel eventos={eventos} aoRecomecar={recomecar} />
         </div>
       </div>

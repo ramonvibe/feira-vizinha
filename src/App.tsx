@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { ProvedorSessao, rotaInicial, useSessao } from './lib/sessao'
 import type { Papel } from './lib/tipos'
 import { BarraAbas, Topo } from './componentes/Topo'
@@ -32,6 +32,12 @@ function Exigir({ papel, children }: { papel?: Papel; children: ReactNode }) {
   return children
 }
 
+// Uma tela nova por produto: trocar de produto não reaproveita o formulário anterior.
+function ProdutoPorId() {
+  const { id } = useParams()
+  return <ProdutoForm key={id} />
+}
+
 function RolarParaTopo() {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -59,8 +65,8 @@ function Aplicativo() {
             <Route path="/painel" element={<Exigir papel="vendedor"><Painel /></Exigir>} />
             <Route path="/painel/pedidos" element={<Exigir papel="vendedor"><PainelPedidos /></Exigir>} />
             <Route path="/painel/estoque" element={<Exigir papel="vendedor"><Estoque /></Exigir>} />
-            <Route path="/produto/novo" element={<Exigir papel="vendedor"><ProdutoForm /></Exigir>} />
-            <Route path="/produto/:id" element={<Exigir papel="vendedor"><ProdutoForm /></Exigir>} />
+            <Route path="/produto/novo" element={<Exigir papel="vendedor"><ProdutoForm key="novo" /></Exigir>} />
+            <Route path="/produto/:id" element={<Exigir papel="vendedor"><ProdutoPorId /></Exigir>} />
             <Route path="/loja" element={<Exigir papel="vendedor"><Loja /></Exigir>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

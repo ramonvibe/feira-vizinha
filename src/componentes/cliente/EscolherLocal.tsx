@@ -37,7 +37,7 @@ export function EscolherLocal({ destaque, aoEscolher }: { destaque: boolean; aoE
 
   return (
     <div className="flex flex-col gap-4">
-      <button type="button" className={`btn ${destaque ? 'btn-marca' : 'btn-linha'} w-full`} onClick={usarGps} disabled={procurando} aria-busy={procurando}>
+      <button type="button" className={`btn ${destaque ? 'btn-marca' : 'btn-linha'} w-full disabled:opacity-80`} onClick={usarGps} disabled={procurando} aria-busy={procurando}>
         <span className={procurando ? 'animate-pulse' : ''}><IconeAlvo tamanho={22} /></span>
         {procurando ? 'Procurando você…' : 'Usar minha localização'}
       </button>

@@ -21,7 +21,7 @@ export function PreviaLoja({ nome, dono, categoria, bairro, fotoUrl, nota, avali
   return (
     <section aria-labelledby="titulo-previa-loja" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="titulo-previa-loja" className="sobretitulo">Como sua loja aparece na busca</h2>
+        <h2 id="titulo-previa-loja" className="sobretitulo">Como aparece na busca</h2>
         <span className="inline-flex shrink-0 items-center gap-2 text-xs font-bold text-suave">
           <span className="pulso" /> Ao vivo
         </span>

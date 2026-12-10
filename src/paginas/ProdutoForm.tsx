@@ -310,7 +310,7 @@ export default function ProdutoForm() {
     <section className="flex flex-col gap-6 entra">
       {cabecalho}
       {!id && !restaurado && (
-        <p className="apoio -mt-3">Só nome, preço e quantidade são obrigatórios. Leva uns 2 minutos, e dá para mudar tudo depois.</p>
+        <p className="apoio -mt-3">Só nome, preço e quantidade são obrigatórios. Leva uns 2 minutos.</p>
       )}
       {restaurado && (
         <Aviso tipo="info">

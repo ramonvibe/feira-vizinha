@@ -20,7 +20,7 @@ const ORDEM: CampoNome[] = ['nome', 'email', 'senha', 'bairro']
 // Erros da api que pertencem a um campo (o resto vira aviso geral).
 const CAMPO_DO_CODIGO: Record<string, CampoNome> = { email: 'email', existe: 'email', senha: 'senha', nome: 'nome' }
 
-function Campo({ id, rotulo, erro, ajuda, children }: { id: string; rotulo: string; erro?: string; ajuda?: ReactNode; children: ReactNode }) {
+function Campo({ id, rotulo, erro, ajuda, depois, children }: { id: string; rotulo: string; erro?: string; ajuda?: ReactNode; depois?: ReactNode; children: ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className="rotulo">{rotulo}</label>
@@ -30,6 +30,7 @@ function Campo({ id, rotulo, erro, ajuda, children }: { id: string; rotulo: stri
       ) : ajuda ? (
         <div id={`${id}-ajuda`} className="ajuda">{ajuda}</div>
       ) : null}
+      {depois}
     </div>
   )
 }
@@ -177,13 +178,12 @@ export default function Entrar() {
             </Campo>
           )}
 
-          <Campo id="email" rotulo="E-mail" erro={erros.email}>
+          <Campo id="email" rotulo="E-mail" erro={erros.email} depois={jaExiste && criando && (
+            <button type="button" className="btn btn-linha btn-sm mt-3" onClick={() => trocarAba('entrar')}>Entrar com este e-mail</button>
+          )}>
             <input id="email" type="email" inputMode="email" className="campo" autoComplete="email" autoCapitalize="none" spellCheck={false}
               placeholder="voce@exemplo.com" value={email} onChange={(e) => setEmail(e.target.value)}
               aria-invalid={invalido('email')} aria-describedby={erros.email ? descrever('email') : undefined} />
-            {jaExiste && criando && (
-              <button type="button" className="btn btn-linha btn-sm mt-3" onClick={() => trocarAba('entrar')}>Entrar com este e-mail</button>
-            )}
           </Campo>
 
           <Campo
