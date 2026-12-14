@@ -1,5 +1,9 @@
 # Feira Vizinha
 
+<p align="center"><img src="docs/img/demonstracao.webp" alt="Modo demonstração: celular da cliente e celular da vendedora lado a lado, ligados no mesmo banco" width="100%"></p>
+
+*EN:* A neighborhood marketplace on your phone. Customers find home cooks, bakers, growers and crafters within 1, 2 or 5 km, place an order and track it; sellers accept it and stock goes down automatically. Built as a Software Engineering capstone, with a demo mode that runs with no database (`npm run dev`).
+
 Marketplace local inspirado nas feiras das vilas medievais. Conecta pequenos produtores informais de um bairro (marmitas, doces, hortaliças, artesanato, costura) a clientes que moram perto. Projeto da disciplina de Engenharia de Software, Sistemas de Informação, 2º período.
 
 - **Cliente:** escolhe o bairro ou usa o GPS, busca por categoria ou palavra, vê os vendedores do mais perto ao mais longe (raio de 1, 2 ou 5 km), abre "Conheça quem faz", monta o pedido e acompanha o status em "Meus pedidos".
